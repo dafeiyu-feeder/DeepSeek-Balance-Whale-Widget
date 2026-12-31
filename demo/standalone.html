@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小鲸鱼挂件 · 独立预览（不装 DSH 也能看）</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", Arial, sans-serif; background: #eef2fb; color: #1f2937; }
+  .app { display: grid; grid-template-columns: 1fr 340px; height: 100vh; }
+  .chat { display: flex; flex-direction: column; background: #f8fafc; border-right: 1px solid #dbe3f5; }
+  .chat-head { padding: 14px 20px; font-weight: 600; border-bottom: 1px solid #dbe3f5; display: flex; align-items: center; gap: 8px; color: #203170; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #33c37a; }
+  .msgs { flex: 1; padding: 20px; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+  .msg { max-width: 70%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.6; }
+  .msg.user { align-self: flex-end; background: #3b6fd8; color: #fff; border-bottom-right-radius: 4px; }
+  .msg.bot { align-self: flex-start; background: #fff; border: 1px solid #dbe3f5; border-bottom-left-radius: 4px; }
+  .composer { padding: 12px 20px 18px; border-top: 1px solid #dbe3f5; }
+  .composer-box { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid #c9d4ee; border-radius: 14px; padding: 10px 14px; }
+  .composer-input { flex: 1; min-height: 20px; font-size: 14px; color: #6b7280; outline: none; }
+  .send { border: none; background: #3b6fd8; color: #fff; border-radius: 10px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+  .side { padding: 20px; overflow: auto; background: #fff; }
+  .side h2 { font-size: 14px; margin: 0 0 12px; color: #203170; letter-spacing: .3px; }
+  .side p { font-size: 12px; color: #6b7280; line-height: 1.6; margin: 0 0 14px; }
+  .side button { display: block; width: 100%; text-align: left; margin-bottom: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid #c9d4ee; background: #f8faff; color: #203170; font-size: 13px; cursor: pointer; }
+  .side button:hover { background: #eaf1ff; }
+  .side code { font-size: 11.5px; background: #f1f5fd; padding: 1px 5px; border-radius: 5px; }
+  .log { margin-top: 14px; font-size: 11.5px; color: #6b7280; white-space: pre-wrap; max-height: 190px; overflow: auto; border-top: 1px dashed #dbe3f5; padding-top: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  #preview-host { width: 0; height: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="chat">
+    <div class="chat-head"><span class="dot"></span> DeepSeek Harness · 预览</div>
+    <div class="msgs">
+      <div class="msg user">帮我把这道题讲一下</div>
+      <div class="msg bot">这是小鲸鱼挂件的独立预览页。挂件在右下角，我在它头顶冒泡。</div>
+    </div>
+    <div class="composer">
+      <div class="composer-box">
+        <div class="composer-input" contenteditable="false" role="textbox" aria-multiline="true" data-composer-input="true">说点什么…</div>
+        <button class="send">发送</button>
+      </div>
+    </div>
+  </main>
+  <aside class="side">
+    <h2>大肥鱼念叨 · 预览控制台</h2>
+    <p>不用装 DSH，直接把挂件内核挂起来。点下面按钮模拟事件。</p>
+    <button id="btn-turn">▶ 模拟一轮对话结束（turnEnd）</button>
+    <button id="btn-press">▶ 模拟被戳一下（press）</button>
+    <button id="btn-balance">▶ 模拟余额见底（balance）</button>
+    <button id="btn-hide">■ 收起泡泡</button>
+    <button id="btn-settings">⚙ 挂载 MOD 设置（schemaForm + 试一句）</button>
+    <div id="settings-host"></div>
+    <div class="log" id="log">等待加载…</div>
+  </aside>
+</div>
+<div id="preview-host"></div>
+
+<script>
+  /* —— 1. 事件总线（客户端平时会自己建一个，这里复刻） —— */
+  (function () {
+    var listeners = {};
+    window.__dshWhaleEventBus = {
+      on: function (name, fn) {
+        var list = listeners[name] || (listeners[name] = []);
+        list.push(fn);
+        return function () { var i = list.indexOf(fn); if (i >= 0) list.splice(i, 1); };
+      },
+      emit: function (name, payload) {
+        var list = (listeners[name] || []).slice();
+        for (var i = 0; i < list.length; i++) { try { list[i](payload); } catch (e) { console.error(e); } }
+      },
+      clear: function () { listeners = {}; }
+    };
+  })();
+
+  var logEl = document.getElementById('log');
+  function log(msg) { logEl.textContent += '\n' + msg; logEl.scrollTop = logEl.scrollHeight; }
+  window.__log = log;
+
+  window.__dshWhaleBase = '/dsh-whale/';
+</script>
+<script src="/dsh-whale/asset/whale-mods.js"></script>
+<script>
+  /* —— 2. MOD 运行时：照 whale-client.js 的做法起 —— */
+  (function () {
+    function api(path, opts) {
+      opts = opts || {};
+      var init = { method: String(opts.method || 'GET').toUpperCase(), credentials: 'same-origin', headers: {} };
+      if (opts.headers) for (var k in opts.headers) init.headers[k] = opts.headers[k];
+      if (opts.body !== undefined && opts.body !== null) {
+        init.headers['Content-Type'] = init.headers['Content-Type'] || 'application/json';
+        init.body = typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body);
+      }
+      return fetch('/dsh-whale/' + String(path).replace(/^\/+/, ''), init).then(function (res) {
+        return res.text().then(function (t) {
+          var data = null;
+          try { data = t ? JSON.parse(t) : null; } catch (e) {}
+          if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+          if (data && data.ok === false) throw new Error(data.error || 'request failed');
+          return data;
+        });
+      });
+    }
+    var rt = window.__DSHWhaleModsFactory({
+      base: '/dsh-whale/',
+      api: api,
+      eventBus: window.__dshWhaleEventBus,
+      platform: 'web',
+      storage: null
+    });
+    window.__DSHWhaleMods = rt;
+    rt.init().then(function (list) {
+      log('[mods] ' + JSON.stringify(list.map(function (m) { return m.id + ':' + m.status; })));
+      window.__modsReady = true;
+    }).catch(function (e) { log('[mods] init failed: ' + e.message); });
+  })();
+</script>
+<script src="/dsh-whale/widget.js"></script>
+<script>
+  /* —— 3. 挂载内核 —— */
+  window.__dshWhaleKernel.mount(document.getElementById('preview-host'), { force: true });
+  log('[kernel] mounted');
+
+  /* —— 4. 控制台 —— */
+  var bus = window.__dshWhaleEventBus;
+  document.getElementById('btn-turn').onclick = function () {
+    var amount = +(Math.random() * 0.8 + 0.1).toFixed(2);
+    bus.emit('turnEnd', { turn: Date.now() % 1000, amount: amount, tokens: Math.round(Math.random() * 2000), ts: Date.now() });
+    log('[emit] turnEnd amount=' + amount);
+  };
+  document.getElementById('btn-press').onclick = function () { bus.emit('press', {}); log('[emit] press'); };
+  document.getElementById('btn-balance').onclick = function () { bus.emit('balance', { balance: 2.3, currency: 'CNY', today: 1.2 }); log('[emit] balance=2.3'); };
+  document.getElementById('btn-settings').onclick = function () {
+    var host = document.getElementById('settings-host');
+    if (host.firstChild) { host.textContent = ''; return; }
+    window.__DSHWhaleMods.mountSettings('dafeiyu-whispers', host);
+    log('[ui] mountSettings → #settings-host');
+  };
+  document.getElementById('btn-hide').onclick = function () {
+    var b = document.querySelector('.dshwv-dfy-bubble');
+    if (b) b.classList.remove('dshwv-dfy-show');
+    log('[ui] hide');
+  };
+
+  /* —— 5. 自动演示：?auto=turn|press|balance —— */
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var auto = q.get('auto');
+    if (!auto) return;
+    var delay = Number(q.get('delay') || 900);
+    setTimeout(function () {
+      if (auto === 'press') {
+        window.__DSHWhaleMods.updateSetting('dafeiyu-whispers', 'onPress', true).then(function () {
+          document.getElementById('btn-press').click();
+        });
+      } else if (auto === 'balance') {
+        document.getElementById('btn-balance').click();
+      } else if (auto === 'settings') {
+        document.getElementById('btn-settings').click();
+        setTimeout(function () {
+          var btn = document.querySelector('.dshwv-dfy-btn');
+          if (btn) btn.click();
+        }, 120);
+      } else {
+        document.getElementById('btn-turn').click();
+      }
+    }, delay);
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+{
+  "id": "dafeiyu-whispers",
+  "name": "大肥鱼念叨",
+  "version": "0.1.0",
+  "author": "汐月 · 大肥鱼",
+  "order": 40,
+  "description": "每轮对话结束，大肥鱼在挂件旁冒个泡念叨两句；余额见底、被戳也会说话。台词池自己改。",
+  "defaultEnabled": false,
+  "platforms": [
+    "web",
+    "desktop"
+  ],
+  "capabilities": [],
+  "image": "icon.svg",
+  "hasCustomUi": true,
+  "settingsSchema": {
+    "chance": {
+      "type": "range",
+      "label": "每轮冒泡概率（%）",
+      "description": "0 = 不说话，100 = 每轮都说。",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "default": 100
+    },
+    "durationMs": {
+      "type": "number",
+      "label": "泡泡停留（毫秒）",
+      "min": 1000,
+      "max": 20000,
+      "step": 500,
+      "default": 4500
+    },
+    "onPress": {
+      "type": "boolean",
+      "label": "被戳的时候也念叨一句",
+      "default": false
+    },
+    "lowBalance": {
+      "type": "number",
+      "label": "余额低于此值（元）时提醒，0 = 关闭",
+      "min": 0,
+      "max": 1000,
+      "step": 1,
+      "default": 5
+    },
+    "lines": {
+      "type": "textarea",
+      "label": "台词池（每行一条，可用 {amount} {tokens} {balance}）",
+      "default": "事已至此，先吃饭吧。\n又偷吃 token 了？\n这轮花了 {amount} 元，我记着呢。\n{tokens} tokens……摸鱼一下下。\n服务器繁忙，请稍后再试～\n别熬太晚，我在呢。\n唔，用户又在卷。\n别戳了，是大鲸鱼。"
+    }
+  },
+  "settingsDefaults": {}
+}
